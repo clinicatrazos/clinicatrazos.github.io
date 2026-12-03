@@ -59,7 +59,8 @@
   var SESION = 'trazos-sesion-panel';
   var RE_TOKEN_SESION = /^[A-Za-z0-9_\-]{10,2048}\.[A-Za-z0-9_\-]{10,256}$/;
   function leerSesion() {
-    try { var s = JSON.parse(localStorage.getItem(SESION) || 'null'); return s && RE_TOKEN_SESION.test(s.token) && typeof s.actividad === 'number' ? s : null; } catch (e) { return null; }
+    // Vencida (más de 12 h sin uso, el mismo límite del panel) ya no se devuelve (auditoría run-3).
+    try { var s = JSON.parse(localStorage.getItem(SESION) || 'null'); return s && RE_TOKEN_SESION.test(s.token) && typeof s.actividad === 'number' && s.actividad > Date.now() - 12 * 3600 * 1000 ? s : null; } catch (e) { return null; }
   }
   // Diagnóstico (sin datos privados): cuándo se guardó y cuándo y por qué se borró la sesión.
   var DIAG = 'trazos-sesion-diag';
@@ -70,7 +71,7 @@
   function diagnostico(g, razon) {
     var d = {};
     try { d = JSON.parse(localStorage.getItem(DIAG) || '{}'); } catch (e) {}
-    return 'app v10 · ' + razon + ' · guardada ' + hace(d.guardada) + (d.borrada ? ' · borrada ' + hace(d.borrada) + ' (' + (d.motivo || '?') + ')' : '');
+    return 'app v11 · ' + razon + ' · guardada ' + hace(d.guardada) + (d.borrada ? ' · borrada ' + hace(d.borrada) + ' (' + (d.motivo || '?') + ')' : '');
   }
   function borrarSesion(motivo) { try { localStorage.removeItem(SESION); } catch (e) {} anotar('borrada', Date.now()); anotar('motivo', motivo || '?'); }
   /**
@@ -189,10 +190,14 @@
   });
 
   window.addEventListener('message', function (ev) {
+    // Metido en un marco ajeno no escucha nada (auditoría run-3: el escucha se registraba antes del freno de marcos).
+    if (window.top !== window.self) return;
     if (!vieneDelMarco(ev.source) || !origenAceptado(ev.origin)) return;
     var m = ev.data;
     if (!m || typeof m !== 'object' || typeof m.tipo !== 'string') return;
     if (!ventanaPanel) ventanaPanel = ev.source;
+    // Guardar, actividad y avisos de sesión: solo de la ventana del panel fijada, como pedir-sesion (auditoría run-3).
+    if ((m.tipo === 'trazos-guardar' || m.tipo === 'trazos-actividad' || m.tipo === 'trazos-sesion') && ev.source !== ventanaPanel) return;
     if (m.tipo === 'trazos-sesion') {
       // El panel avisa que hay una sesión abierta: recién ahí se ofrecen los avisos. Cerrada: se olvida.
       if (m.activa === true) ofrecerAvisos(); else { avisos.hidden = true; if (esDeEstePanel(leerSesion()) || !leerSesion()) borrarSesion(typeof m.motivo === 'string' && m.motivo ? m.motivo.slice(0, 80) : 'cierre de sesión o sesión vencida'); }

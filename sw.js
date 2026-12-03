@@ -9,7 +9,7 @@
  *
  * Al cambiar cualquier archivo del cascarón, subir VERSION para que los celulares tomen el nuevo.
  */
-var VERSION = 'trazos-app-v10';
+var VERSION = 'trazos-app-v11';
 var ARCHIVOS = [
   './',
   './index.html',
@@ -62,7 +62,14 @@ firebase.initializeApp({
 firebase.messaging();
 
 self.addEventListener('install', function (ev) {
-  ev.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ARCHIVOS); }).then(function () { return self.skipWaiting(); }));
+  // Lo mínimo para abrir la app con addAll; el resto de a uno (auditoría run-3): si fallaba UN archivo, la app
+  // nueva no se instalaba y el teléfono quedaba sin avisos.
+  var BASICOS = ['./', './index.html', './app.css', './app.js'];
+  ev.waitUntil(caches.open(VERSION).then(function (c) {
+    return c.addAll(BASICOS).then(function () {
+      return Promise.all(ARCHIVOS.filter(function (a) { return BASICOS.indexOf(a) === -1; }).map(function (a) { return c.add(a).catch(function () {}); }));
+    });
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (ev) {
